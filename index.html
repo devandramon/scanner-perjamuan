@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Scanner Perjamuan Kudus</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex flex-col items-center justify-center p-4 font-sans">
+
+  <div class="w-full max-w-md bg-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+    <div class="text-center">
+      <h1 class="text-lg font-bold">Live Scanner Perjamuan Kudus</h1>
+      <p class="text-xs text-slate-400">Arahkan kamera ke QR Code jemaat</p>
+    </div>
+
+    <select id="sesi" class="w-full px-3 py-2 rounded-lg bg-slate-700 text-white text-sm border border-slate-600">
+      <option value="Ibadah Pagi">Ibadah Pagi</option>
+      <option value="Ibadah Sore">Ibadah Sore</option>
+      <option value="Pelayanan Rumah/Sakit">Pelayanan Rumah / Sakit</option>
+    </select>
+
+    <div id="reader" class="w-full overflow-hidden rounded-xl border-2 border-slate-600 bg-black"></div>
+
+    <div id="status-box" class="hidden p-3 rounded-xl text-sm font-medium text-center"></div>
+
+    <div class="flex gap-2">
+      <button onclick="mulaiKamera()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 rounded-xl text-sm font-semibold">Mulai Kamera</button>
+      <button onclick="stopKamera()" class="flex-1 py-2.5 bg-slate-700 hover:bg-slate-600 rounded-xl text-sm font-semibold">Stop</button>
+    </div>
+  </div>
+
+  <script>
+    // GANTI dengan URL Web App (/exec) Apps Script Anda
+    const API_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_ID_ANDA/exec';
+
+    let html5QrCode = null;
+    let isScanning = false;
+    let cooldown = false;
+
+    function mulaiKamera() {
+      if (isScanning) return;
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 240, height: 240 } },
+        (qrText) => {
+          if (cooldown) return;
+          cooldown = true;
+          kirimScan(qrText);
+          setTimeout(() => { cooldown = false; }, 2500);
+        }
+      ).then(() => { isScanning = true; })
+       .catch(err => tampilStatus('error', 'Kamera gagal: ' + err));
+    }
+
+    function stopKamera() {
+      if (html5QrCode && isScanning) {
+        html5QrCode.stop().then(() => { isScanning = false; });
+      }
+    }
+
+    async function kirimScan(id) {
+      const sesi = document.getElementById('sesi').value;
+      tampilStatus('loading', 'Memverifikasi ' + id + '...');
+
+      try {
+        // Pakai Content-Type text/plain agar tidak terkena blokir CORS oleh Apps Script
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'scan', id: id, sesi: sesi, metode: 'QR' })
+        });
+        const data = await res.json();
+        tampilStatus(data.status || (data.success ? 'ok' : 'error'), data.message);
+        if (navigator.vibrate) navigator.vibrate(data.success ? 150 : [100, 50, 100]);
+      } catch (e) {
+        tampilStatus('error', 'Gagal terhubung ke server: ' + e.message);
+      }
+    }
+
+    function tampilStatus(type, msg) {
+      const box = document.getElementById('status-box');
+      box.className = 'p-3 rounded-xl text-sm font-medium text-center ';
+      if (type === 'ok') box.className += 'bg-emerald-600 text-white';
+      else if (type === 'warning') box.className += 'bg-amber-500 text-slate-900';
+      else if (type === 'error' || type === 'duplicate') box.className += 'bg-red-600 text-white';
+      else box.className += 'bg-slate-600 text-white';
+      box.textContent = msg;
+    }
+  </script>
+</body>
+</html>
